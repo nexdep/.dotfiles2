@@ -11,6 +11,7 @@
 # 6. Builds and installs OpenMC from source into the conda environment
 # 7. Installs Python bindings + testing extras
 # 8. Verifies the installation
+# Edit the Configuration section below to choose build options.
 # -----------------------------------------------------------------------------
 
 set -euo pipefail
@@ -23,7 +24,16 @@ GH_PROFILE="openmc-dev"
 OPENMC_BRANCH="develop"
 PY_VER="3.14"
 DOWNLOAD_NUCLEAR_DATA=false
+BUILD_XDG=false # Set false to skip MOAB, DAGMC, and XDG
+MOAB_BRANCH="5.5.1"
+DAGMC_BRANCH="develop"
+XDG_BRANCH="main"
+BUILD_JOBS="$(nproc)" # Replace with a number to limit parallel compilation
 
+case "$BUILD_XDG" in
+  true|false) ;;
+  *) echo "BUILD_XDG must be true or false" >&2; exit 1 ;;
+esac
 
 # Keep the repository, build tree, and optional nuclear data together.
 ROOT_DIR="$PWD/$ENV_NAME"
@@ -34,9 +44,15 @@ mkdir -p "$ROOT_DIR"
 # ---------------------------
 echo "Creating conda environment: $ENV_NAME"
 
+geometry_packages=()
+if [[ "$BUILD_XDG" == true ]]; then
+  geometry_packages+=("hdf5=*=nompi_*" "libnetcdf=*=nompi_*" "embree>=3.6.1,<5" eigen pkg-config)
+fi
+
 conda create -y -n "$ENV_NAME" \
   python="$PY_VER" \
-  cmake make git compilers hdf5 pip numba wget curl \
+  'cmake>=3.22,<4' make git compilers hdf5 pip numba wget curl \
+  "${geometry_packages[@]}" \
   -c conda-forge
 
 # ---------------------------
@@ -93,7 +109,67 @@ if [[ "$DOWNLOAD_NUCLEAR_DATA" == true ]]; then
   echo "XS_NNDC=$XS_NNDC"
   echo "OPENMC_ENDF_DATA=$OPENMC_ENDF_DATA"
 else
-  echo "Skipping OpenMC nuclear data download (pass --download-nuclear-data to enable it)"
+  echo "Skipping OpenMC nuclear data download (set DOWNLOAD_NUCLEAR_DATA=true in this script to enable it)"
+fi
+
+# ---------------------------
+# Build optional geometry libraries in the active conda environment
+# Adapted from tools/ci/gha-build-moab.sh, gha-install-dagmc.sh,
+# and gha-install-xdg.sh. XDG uses the MOAB backend without libMesh/MPI.
+# ---------------------------
+if [[ "$BUILD_XDG" == true ]]; then
+  GEOMETRY_DIR="$ROOT_DIR/geometry"
+  mkdir -p "$GEOMETRY_DIR"
+  geometry_cmake_args=(
+    -DCMAKE_BUILD_TYPE=RelWithDebInfo
+    -DCMAKE_INSTALL_PREFIX="$CONDA_PREFIX"
+    -DCMAKE_PREFIX_PATH="$CONDA_PREFIX"
+    -DCMAKE_INSTALL_LIBDIR=lib
+    -DCMAKE_INSTALL_RPATH="$CONDA_PREFIX/lib"
+    -DCMAKE_INSTALL_RPATH_USE_LINK_PATH=ON
+  )
+
+  echo "Building MOAB ($MOAB_BRANCH)"
+  git clone --branch "$MOAB_BRANCH" \
+    https://bitbucket.org/fathomteam/moab/ "$GEOMETRY_DIR/moab"
+  cmake -S "$GEOMETRY_DIR/moab" -B "$GEOMETRY_DIR/moab-build" \
+    "${geometry_cmake_args[@]}" \
+    -DENABLE_HDF5=ON \
+    -DENABLE_NETCDF=ON \
+    -DNETCDF_ROOT="$CONDA_PREFIX" \
+    -DBUILD_SHARED_LIBS=ON \
+    -DENABLE_MPI=OFF \
+    -DENABLE_FORTRAN=OFF
+  cmake --build "$GEOMETRY_DIR/moab-build" --parallel "$BUILD_JOBS"
+  cmake --install "$GEOMETRY_DIR/moab-build"
+
+  echo "Building DAGMC ($DAGMC_BRANCH)"
+  git clone --branch "$DAGMC_BRANCH" \
+    https://github.com/svalinn/dagmc "$GEOMETRY_DIR/dagmc"
+  cmake -S "$GEOMETRY_DIR/dagmc" -B "$GEOMETRY_DIR/dagmc-build" \
+    "${geometry_cmake_args[@]}" \
+    -DBUILD_TALLY=ON \
+    -DBUILD_STATIC_LIBS=OFF \
+    -DEIGEN3_INCLUDE_DIRS="$CONDA_PREFIX/include/eigen3" \
+    -DMOAB_DIR="$CONDA_PREFIX"
+  cmake --build "$GEOMETRY_DIR/dagmc-build" --parallel "$BUILD_JOBS"
+  cmake --install "$GEOMETRY_DIR/dagmc-build"
+
+  echo "Building XDG ($XDG_BRANCH)"
+  git clone --branch "$XDG_BRANCH" --recurse-submodules \
+    https://github.com/xdg-org/xdg.git "$GEOMETRY_DIR/xdg"
+  cmake -S "$GEOMETRY_DIR/xdg" -B "$GEOMETRY_DIR/xdg-build" \
+    "${geometry_cmake_args[@]}" \
+    -DXDG_BUILD_TESTS=OFF \
+    -DXDG_BUILD_TOOLS=ON \
+    -DXDG_BUILD_EXAMPLES=OFF \
+    -DXDG_ENABLE_MOAB=ON \
+    -DXDG_ENABLE_LIBMESH=OFF \
+    -DXDG_LINK_MPI=OFF \
+    -DXDG_ENABLE_EMBREE=ON \
+    -DMOAB_DIR="$CONDA_PREFIX"
+  cmake --build "$GEOMETRY_DIR/xdg-build" --parallel "$BUILD_JOBS"
+  cmake --install "$GEOMETRY_DIR/xdg-build"
 fi
 
 # ---------------------------
@@ -104,9 +180,13 @@ echo "Building OpenMC"
 mkdir -p build
 cd build
 
-cmake -DCMAKE_INSTALL_PREFIX="$CONDA_PREFIX" -DOPENMC_ENABLE_STRICT_FP=on ..
+cmake -DCMAKE_INSTALL_PREFIX="$CONDA_PREFIX" \
+  -DCMAKE_PREFIX_PATH="$CONDA_PREFIX" \
+  -DOPENMC_ENABLE_STRICT_FP=on \
+  -DOPENMC_USE_DAGMC="$BUILD_XDG" \
+  -DOPENMC_USE_XDG="$BUILD_XDG" ..
 
-make -j"$(nproc)"
+make -j"$BUILD_JOBS"
 make install
 
 # ---------------------------
