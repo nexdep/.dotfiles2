@@ -7,6 +7,7 @@ btop # system monitor
 bubblewrap # bwrap: Claude Code's Linux sandbox
 build-essential # cc/make: nvim-treesitter compiles parsers, cargo builds
 ca-certificates
+cmake # cargo-update native build dependencies
 curl
 eza # modern ls (plain universe pkg; old deb.gierens.de repo dropped)
 fastfetch # system info (plain universe pkg; old PPA dropped)
@@ -23,11 +24,16 @@ scdaemon # gpg-agent smartcard support required to decrypt the personal gopass s
 gopass
 jq
 libclang-dev # bindgen needs libclang to build tree-sitter-cli (rquickjs-sys) in lib/install-rust.sh
+libcurl4-openssl-dev # cargo-update native build dependency
+libgit2-dev # cargo-update native build dependency
 libsqlite3-dev # LazyVim: sqlite-backed plugins build against it
+libssh2-1-dev # cargo-update native build dependency
+libssl-dev # cargo-update native build dependency
 luarocks # LazyVim rocks support
 mosh
 npm # node for LazyVim: copilot.lua runtime; mason installs pyright/prettierd/markdownlint-cli2/json+yaml LSPs via npm
 openssh-server
+pkgconf # discover native libraries for cargo-update
 python3-venv # mason python tooling / venvs
 restic # ~/.scripts/restic_b2_backups runtime dep
 ripgrep # rg: yazi's fg plugin content search

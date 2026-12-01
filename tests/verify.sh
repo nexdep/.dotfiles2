@@ -114,6 +114,8 @@ apps=(
   'core|lazygit|command -v lazygit'
   'core|rust|test -x "$HOME/.cargo/bin/cargo"'
   'core|tree-sitter|test -x "$HOME/.cargo/bin/tree-sitter"'
+  'core|cargo-update|test -x "$HOME/.cargo/bin/cargo-install-update"'
+  'core|systemctl-tui|test -x "$HOME/.cargo/bin/systemctl-tui"'
   'core|claude|test -x "$HOME/.local/bin/claude"'
   'core|codex|test -x "$HOME/.local/bin/codex"'
   'core|cursor-agent|test -x "$HOME/.local/bin/cursor-agent"'

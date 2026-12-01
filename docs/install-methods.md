@@ -99,6 +99,12 @@ tailscale is left for its manual `tailscale up`.
   `~/.cargo/bin` is added to PATH by the core zshrc fragment instead), then
   `cargo install --locked tree-sitter-cli` builds tree-sitter from source
   (needed by nvim-treesitter). Both live user-level under `~/.cargo`.
+- **cargo-update** is built from crates.io with `cargo install --locked cargo-update`
+  and installed under `~/.cargo/bin`. Run `cargoup` (`cargo install-update -a`)
+  to update Cargo-installed tools, including cargo-update itself.
+- **systemctl-tui** is built from crates.io with `cargo install --locked systemctl-tui`
+  and installed under `~/.cargo/bin`. Update it with `cargoup`. Local service
+  management requires a running systemd instance, including on WSL.
 - **tailscale**: official install script, which registers tailscale's own apt
   repo, so it updates with `apt upgrade`. Joining the tailnet
   (`tailscale up`) stays manual.

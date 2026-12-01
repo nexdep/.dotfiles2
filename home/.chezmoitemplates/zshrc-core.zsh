@@ -181,6 +181,7 @@ done
 
 # aliases
 alias aptup='sudo apt update && sudo apt upgrade -y && sudo apt autoremove -y'
+alias cargoup='cargo install-update -a'
 alias ls='ls --color=auto'
 alias grep='grep --color=auto'
 alias fgrep='fgrep --color=auto'

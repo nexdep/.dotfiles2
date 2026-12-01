@@ -107,7 +107,7 @@ lib/install-gopass-store.sh  clones the gopass password store from GitHub (all m
 gpg/private-key.asc.gpg      passphrase-encrypted backup of the personal GPG key
 lib/install-tailscale.sh     tailscale via its official script (all machines)
 lib/install-rclone.sh        rclone via its official script (all machines)
-lib/install-rust.sh          rustup + cargo-built tree-sitter-cli, user-level (all machines)
+lib/install-rust.sh          rustup + cargo-built tree-sitter-cli, cargo-update, and systemctl-tui (all machines, user-level)
 lib/install-claude-code.sh   Claude Code, user-level ~/.local/bin (all machines)
 lib/install-codex.sh         Codex CLI, user-level ~/.local/bin (all machines)
 lib/install-cursor-agent.sh  Cursor Agent, user-level ~/.local/bin (all machines)

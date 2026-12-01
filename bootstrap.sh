@@ -192,7 +192,7 @@ fi
 "$LIB_DIR/install-gopass-store.sh" # personal password store (public repo, keyless clone)
 "$LIB_DIR/install-tailscale.sh"
 "$LIB_DIR/install-rclone.sh"
-"$LIB_DIR/install-rust.sh" # rustup + tree-sitter-cli (user-level, ~/.cargo)
+"$LIB_DIR/install-rust.sh" # rustup and Cargo tools (user-level)
 "$LIB_DIR/install-claude-code.sh" # user-level, ~/.local/bin
 "$LIB_DIR/install-codex.sh" # user-level, ~/.local/bin
 "$LIB_DIR/install-cursor-agent.sh" # user-level, ~/.local/bin
