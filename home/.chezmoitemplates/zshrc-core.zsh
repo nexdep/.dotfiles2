@@ -180,6 +180,7 @@ for keymap in emacs viins vicmd; do
 done
 
 # aliases
+alias aptup='sudo apt update && sudo apt upgrade -y && sudo apt autoremove -y'
 alias ls='ls --color=auto'
 alias grep='grep --color=auto'
 alias fgrep='fgrep --color=auto'
