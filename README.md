@@ -84,12 +84,16 @@ nvim `lazy-lock.json`).
 step:
 
 ```sh
-chezmoi update          # git pull in the source dir, then chezmoi apply
+chezmoi update          # fast-forward pull in the source repo, then chezmoi apply
 ```
 
-That is equivalent to `git -C "$(chezmoi source-path)" pull && chezmoi apply`.
-Interactive shells additionally ff-pull `~/.dotfiles` in the background at most
-every 12h — pull only, never an unattended `chezmoi apply`.
+Interactive shells also run `chezmoi update` for `~/.dotfiles` in the background
+at most once every 12 hours after a successful update. They skip the update if
+tracked source files have local edits and stop if chezmoi detects a conflict
+with a locally edited managed file.
+
+On an existing install, run `chezmoi init` to load the fast-forward-only pull
+setting, then run `chezmoi apply` to install the updated `~/.zshrc`.
 
 ## Layout
 

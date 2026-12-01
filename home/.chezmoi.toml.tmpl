@@ -11,5 +11,9 @@
 umask = 0o022
 sourceDir = {{ .chezmoi.workingTree | quote }}
 
+[update]
+    command = "git"
+    args = ["pull", "--ff-only"]
+
 [data]
     machine = {{ $machine | quote }}

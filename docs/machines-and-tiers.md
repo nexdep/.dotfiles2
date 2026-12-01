@@ -27,8 +27,8 @@ The `.zshrc` is layered the same way: a core fragment for every machine
 (vi-mode line editing, EDITOR=nvim, completion styles + `~/.dircolors`,
 eza aliases with auto-listing on cd, a zoxide-backed `cd` (frecency
 jumps), the acp/mkcd/scroll/showpath helpers, and a background
-autopull that ff-pulls `~/.dotfiles` at most every 12h — pull only,
-never an unattended `chezmoi apply`), a wsl fragment (clip/start interop
+update that fast-forward pulls `~/.dotfiles` and applies the dotfiles up to
+once every 12 hours), a wsl fragment (clip/start interop
 aliases, an `explorer` alias for Windows Explorer, Windows VS Code on PATH),
 a workstation fragment for laptop/wsl,
 and a server fragment for servers. The

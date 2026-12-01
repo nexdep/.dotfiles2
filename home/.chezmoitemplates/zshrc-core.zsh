@@ -281,18 +281,16 @@ if [[ -d "$HOME/.zsh" ]]; then
   unset _zsh_dropin
 fi
 
-# autopull: refresh the dotfiles repo in the background at most every 12h;
-# pull only (never an unattended `chezmoi apply`), and only when the tree is
-# clean and the pull fast-forwards
+# Pull and apply dotfiles in the background at most every 12h.
+# Skip the update when tracked files have local changes.
 if [[ -d "$HOME/.dotfiles/.git" ]]; then
   _dotfiles_stamp="$HOME/.cache/dotfiles-last-pull"
   mkdir -p "$HOME/.cache"
   if [[ ! -f "$_dotfiles_stamp" ]] || [[ -n "$(find "$_dotfiles_stamp" -mmin +720 2>/dev/null)" ]]; then
     {
-      git -C "$HOME/.dotfiles" fetch --quiet &&
       git -C "$HOME/.dotfiles" diff --quiet &&
       git -C "$HOME/.dotfiles" diff --cached --quiet &&
-      git -C "$HOME/.dotfiles" pull --ff-only --quiet &&
+      chezmoi update --source "$HOME/.dotfiles" --no-tty --error-on-conflict &&
       touch "$_dotfiles_stamp"
     } >/dev/null 2>&1 &!
   fi
