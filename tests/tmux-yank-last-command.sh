@@ -3,7 +3,7 @@
 set -euo pipefail
 
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-helper="$repo_dir/home/dot_scripts/executable_tmux-yank-last-command.sh"
+helper="$repo_dir/home/dot_config/tmux/executable_tmux-yank-last-command.sh"
 tmux_config="$repo_dir/home/dot_config/tmux/tmux.conf"
 tmux_tmpdir="$(mktemp -d)"
 

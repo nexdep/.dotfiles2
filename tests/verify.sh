@@ -201,9 +201,9 @@ check "tmux passes semantic zones to WezTerm" grep -Fq \
 check "tmux publishes copied text to the host clipboard" grep -Fq \
   "set -g set-clipboard external" "$HOME/.config/tmux/tmux.conf"
 check "tmux last-command yank binding deployed" grep -Fq \
-  "tmux-yank-last-command.sh" "$HOME/.config/tmux/tmux.conf"
+  "~/.config/tmux/tmux-yank-last-command.sh" "$HOME/.config/tmux/tmux.conf"
 check "tmux last-command yank helper deployed" test -x \
-  "$HOME/.scripts/tmux-yank-last-command.sh"
+  "$HOME/.config/tmux/tmux-yank-last-command.sh"
 check "tmux last-command yank boundaries" \
   "$repo_dir/tests/tmux-yank-last-command.sh"
 check "vimrc deployed" test -f "$HOME/.vimrc"
