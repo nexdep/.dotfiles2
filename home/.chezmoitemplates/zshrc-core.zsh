@@ -283,7 +283,7 @@ if [[ -d "$HOME/.zsh" ]]; then
   unset _zsh_dropin
 fi
 
-# Pull and apply dotfiles in the background at most every 12h.
+# Pull, regenerate the chezmoi config, and apply dotfiles at most every 12h.
 # Skip the update when tracked files have local changes.
 if [[ -d "$HOME/.dotfiles/.git" ]]; then
   _dotfiles_stamp="$HOME/.cache/dotfiles-last-pull"
@@ -292,7 +292,7 @@ if [[ -d "$HOME/.dotfiles/.git" ]]; then
     {
       git -C "$HOME/.dotfiles" diff --quiet &&
       git -C "$HOME/.dotfiles" diff --cached --quiet &&
-      chezmoi update --source "$HOME/.dotfiles" --no-tty --error-on-conflict &&
+      chezmoi update --init --source "$HOME/.dotfiles" --no-tty --error-on-conflict &&
       touch "$_dotfiles_stamp"
     } >/dev/null 2>&1 &!
   fi
