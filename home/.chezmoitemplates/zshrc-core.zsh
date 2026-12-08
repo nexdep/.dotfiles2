@@ -190,10 +190,26 @@ if command -v eza >/dev/null 2>&1; then
   alias ll='eza -ahloF --git --git-repos'
   # show the directory contents after cd'ing into it — interactive TTY
   # shells only, so scripts, pipes and coding agents' shells don't get the
-  # listing (or hang on eza) after every cd
+  # listing (or hang on eza) after every cd.
+  # CD_LS picks the listing: full (long + git), short (one name per line), off.
+  # Set a default in ~/.zsh/*.zsh; switch per-session with `cdls [mode]`.
+  : "${CD_LS:=full}"
   chpwd() {
     [[ -o interactive && -t 1 ]] || return 0
-    eza -aholF --git --git-repos
+    case $CD_LS in
+      full)  eza -aholF --git --git-repos ;;
+      short) eza -a1F --group-directories-first ;;
+    esac
+  }
+  # cdls: with no argument toggle full <-> short; `cdls off` (explicit only)
+  # silences it, `cdls full|short` picks a mode
+  cdls() {
+    case ${1:-} in
+      full|short|off) CD_LS=$1 ;;
+      '') [[ $CD_LS == full ]] && CD_LS=short || CD_LS=full ;;
+      *) echo "Usage: cdls [full|short|off]"; return 1 ;;
+    esac
+    echo "cd listing: $CD_LS"
   }
 else
   alias ll='ls -lah --color=auto'

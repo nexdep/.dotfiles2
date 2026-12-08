@@ -45,6 +45,13 @@ back to the plain builtin / a no-op, and fzf keybindings only load with a
 TTY. A mistyped `cd` path in a script therefore fails loudly instead of
 frecency-jumping somewhere unexpected.
 
+The auto-listing style is controlled by `CD_LS` (`full` — the default,
+long listing with git status; `short` — just the names, one per line; `off`).
+`cdls` toggles between full and short for the current session; `off` is
+never reached by toggling and must be asked for with `cdls off` (or
+`cdls <mode>` to pick any mode). `export CD_LS=<mode>` in a
+`~/.zsh/*.zsh` drop-in changes the default on one machine.
+
 The core zshrc also sources every file in `~/.zsh/`, a machine-local
 drop-in dir that chezmoi leaves unmanaged — with one exception:
 `~/.zsh/neutronics.zsh` (OpenFOAM lazy-loader, OpenMC data paths) is
