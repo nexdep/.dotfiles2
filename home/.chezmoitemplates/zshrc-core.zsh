@@ -291,7 +291,9 @@ fi
 
 # ~/.zsh: machine-local shell drop-ins (e.g. OpenMC data paths written by
 # ~/.scripts/openmc_scripts/openmc_data_fetcher.sh), sourced if present.
-# Not chezmoi-managed — put per-machine snippets here instead of editing ~/.zshrc.
+# Unmanaged except codex.zsh (all machines) and neutronics.zsh (laptop/wsl, see
+# .chezmoiignore) —
+# put per-machine snippets here instead of editing ~/.zshrc.
 if [[ -d "$HOME/.zsh" ]]; then
   for _zsh_dropin in "$HOME"/.zsh/*(N.); do
     source "$_zsh_dropin"

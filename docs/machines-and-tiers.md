@@ -53,9 +53,11 @@ never reached by toggling and must be asked for with `cdls off` (or
 `~/.zsh/*.zsh` drop-in changes the default on one machine.
 
 The core zshrc also sources every file in `~/.zsh/`, a machine-local
-drop-in dir that chezmoi leaves unmanaged — with one exception:
-`~/.zsh/neutronics.zsh` (OpenFOAM lazy-loader, OpenMC data paths) is
-deployed by chezmoi on laptop and wsl (not servers), gated in
+drop-in dir that chezmoi leaves unmanaged — with two exceptions:
+`~/.zsh/codex.zsh` (the `codex-mr` / `codex-me` aliases, which run Codex with
+`CODEX_HOME` set to `~/.codex-mit-research` / `~/.codex-mit-enterprise`) is
+deployed on every machine, and `~/.zsh/neutronics.zsh` (OpenFOAM lazy-loader,
+OpenMC data paths) is deployed on laptop and wsl (not servers), gated in
 `home/.chezmoiignore`. A guarded `~/.config/secrets.env` is sourced too,
 for machine-local secrets that never enter the repo.
 
@@ -144,8 +146,9 @@ backed-up folder back after redeploying a system), and `deploy_secrets/`
 (writes API-key env files from gopass secrets, e.g. `~/.hermes/.env` and
 `~/.openclaw/.env`, deploys Restic/Backblaze credentials as root-owned files
 under `/etc/restic`, deploys multiline SSH private keys with matching
-derived public keys, and authenticates GitHub CLI for the `marco-de-pietri`
-and `nexdep` accounts).
+derived public keys, authenticates GitHub CLI for the `marco-de-pietri`
+and `nexdep` accounts, and writes the per-workspace Codex homes
+`~/.codex-mit-{research,enterprise}/config.toml`).
 Unlike the `lib/` install scripts they are
 self-contained and do not source `lib/common.sh`, since they run from
 `~/.scripts/` rather than the repo. Secrets are never committed — the Restic
@@ -155,10 +158,15 @@ files from the user's unlocked gopass store. Likewise,
 `deploy_secrets/gh_tokens.sh` pipes the two `gh/*-token-1` entries directly
 from gopass into `gh auth login`; it uses the deliberately requested
 plaintext gh credential storage, attempts both accounts, and leaves `nexdep`
-active after a successful run.
+active after a successful run. `deploy_secrets/deploy_codex.sh` reads the
+`codex/mit-*-workspace-id` entries and writes a `config.toml` per workspace
+(ChatGPT login forced to that workspace, file-based credential store) into a
+0700 dir with a 0600 file; on re-runs it replaces only those top-level keys and
+keeps whatever Codex itself added (e.g. project trust). Use a workspace with
+the `codex-mr` / `codex-me` aliases from `~/.zsh/codex.zsh`.
 
 The core `.zshrc` sources every file in `~/.zsh/` (a drop-in dir that is
-**not** chezmoi-managed): put machine-local shell snippets there instead of
+not chezmoi-managed apart from `codex.zsh` and `neutronics.zsh`): put machine-local shell snippets there instead of
 editing the generated `~/.zshrc`. For example
 `~/.scripts/openmc_scripts/openmc_data_fetcher.sh` downloads nuclear data and
 writes the `OPENMC_CROSS_SECTIONS` / `OPENMC_CHAIN_FILE` exports to

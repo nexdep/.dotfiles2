@@ -226,6 +226,8 @@ check "openclaw script deployed" test -x "$HOME/.scripts/deploy_secrets/openclaw
 check "gopass SSH fetch script deployed" test -x "$HOME/.scripts/deploy_secrets/fetch_ssh_keys.sh"
 check "Restic secret deploy script deployed" test -x "$HOME/.scripts/deploy_secrets/restic_b2.sh"
 check "GitHub token deploy script deployed" test -x "$HOME/.scripts/deploy_secrets/gh_tokens.sh"
+check "Codex config deploy script deployed" test -x "$HOME/.scripts/deploy_secrets/deploy_codex.sh"
+check "codex workspace aliases deployed" grep -q "alias codex-mr=" "$HOME/.zsh/codex.zsh"
 check "zshrc sources ~/.zsh drop-ins" grep -q 'HOME/.zsh' "$zshrc"
 # the ephemeral devcontainer credential helper must not have shipped
 check "no ephemeral credential helper" eval '! grep -q vscode-remote-containers "$HOME/.gitconfig_marco"'

@@ -11,7 +11,7 @@
 .config/gomi
 {{ end -}}
 
-{{/* neutronics drop-in for workstations (laptop/wsl); the rest of ~/.zsh stays unmanaged. */}}
+{{/* neutronics drop-in for workstations (laptop/wsl); codex.zsh ships everywhere; the rest of ~/.zsh stays unmanaged. */}}
 {{ if eq .machine "server" }}
 .zsh/neutronics.zsh
 {{ end -}}
