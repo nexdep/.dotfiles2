@@ -187,7 +187,7 @@ alias grep='grep --color=auto'
 alias fgrep='fgrep --color=auto'
 alias egrep='egrep --color=auto'
 if command -v eza >/dev/null 2>&1; then
-  alias ll='eza -ahloF --git --git-repos'
+  alias ll='eza -ahloF --git --git-repos --group-directories-first'
   # show the directory contents after cd'ing into it — interactive TTY
   # shells only, so scripts, pipes and coding agents' shells don't get the
   # listing (or hang on eza) after every cd.
@@ -197,7 +197,7 @@ if command -v eza >/dev/null 2>&1; then
   chpwd() {
     [[ -o interactive && -t 1 ]] || return 0
     case $CD_LS in
-      full)  eza -aholF --git --git-repos ;;
+      full)  eza -aholF --git --git-repos --group-directories-first ;;
       short) eza -a1F --group-directories-first ;;
     esac
   }
