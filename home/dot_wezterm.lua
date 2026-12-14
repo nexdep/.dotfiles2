@@ -73,6 +73,26 @@ config.window_close_confirmation = "NeverPrompt"
 
 config.use_fancy_tab_bar = true
 
+wezterm.on("format-tab-title", function(tab)
+  if tab.tab_title and tab.tab_title:find("%S") then
+    return tab.tab_title
+  end
+  local pane = tab.active_pane
+  local title = pane.title or ""
+  local name = title:lower():match("([^/\\]+)$")
+  if name == "wslhost.exe" or name == "wsl.exe" then
+    return "WSL"
+  end
+  if title:find("%S") then
+    return title
+  end
+  local process = (pane.foreground_process_name or ""):lower():match("([^/\\]+)$")
+  if process == "pwsh.exe" or process == "powershell.exe" then
+    return "PowerShell"
+  end
+  return is_windows and "WSL" or "Shell"
+end)
+
 -- Hide the tab bar, including the integrated window buttons, when only one tab
 -- exists.
 config.hide_tab_bar_if_only_one_tab = true

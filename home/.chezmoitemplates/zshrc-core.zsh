@@ -138,6 +138,35 @@ if [[ -o interactive && -t 1 && "$TERM" != linux && "$TERM" != dumb ]] &&
   preexec_functions+=(_dotfiles_wezterm_semantic_preexec)
 fi
 
+# Set OSC 2 from the Linux shell even when WSL drops TERM_PROGRAM.
+# Leave the outer title to tmux or the local SSH client.
+if [[ -o interactive && -t 1 && $TERM != (linux|dumb) && -z $TMUX && -z $SSH_CONNECTION ]]; then
+  autoload -Uz add-zsh-hook
+
+  _dotfiles_title() {
+    local dir=${PWD:t} title
+    [[ $PWD == $HOME ]] && dir='~'
+    title="${1:+$1 · }${dir:-/}"
+    printf '\033]2;%s\007' "${title//[[:cntrl:]]/}"
+  }
+
+  _dotfiles_command_title() {
+    local -a words=( "${(@z)1}" )
+    [[ ${words[1]} != *=* ]] || return 0
+    local cmd=${words[1]:t}
+    # Only show simple command names, never assignments or arbitrary arguments.
+    [[ $cmd == [[:alnum:]_]* && $cmd != *[^[:alnum:]_.+-]* ]] || return 0
+    if [[ $cmd == ssh && ${words[2]} != -* && ${words[2]} != *[^[:alnum:]_.@-]* && -n ${words[2]} ]]; then
+      printf '\033]2;ssh · %s\007' "${words[2]##*@}"
+    else
+      _dotfiles_title "$cmd"
+    fi
+  }
+
+  add-zsh-hook precmd _dotfiles_title
+  add-zsh-hook preexec _dotfiles_command_title
+fi
+
 # zoxide: adds the z/zi jump commands and tracks visited directories
 # (also feeds yazi's zoxide plugin)
 if command -v zoxide >/dev/null 2>&1; then
