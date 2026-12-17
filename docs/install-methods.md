@@ -83,6 +83,10 @@ tailscale is left for its manual `tailscale up`.
 - **starship**: prebuilt binary from GitHub releases into `/usr/local/bin`,
   same pattern as gomi. Config (`home/dot_config/starship.toml`) is the same
   on every machine and just disables the battery module.
+- **ouch** uses the latest prebuilt Linux binary from GitHub releases (amd64
+  and arm64) and installs it in `/usr/local/bin`. Bootstrap skips installation
+  when `ouch` is already on `PATH`. To update the bootstrap-installed copy,
+  remove `/usr/local/bin/ouch` and rerun `lib/install-ouch.sh`.
 - **Ubuntu Mono Nerd Font**: all TTF variants from the official Nerd Fonts
   `UbuntuMono.tar.xz` release archive, installed system-wide under
   `/usr/local/share/fonts/UbuntuMonoNerdFont` on every machine. The fixed-name

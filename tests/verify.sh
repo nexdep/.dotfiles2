@@ -112,6 +112,7 @@ apps=(
   'core|tailscale|command -v tailscale'
   'core|rclone|command -v rclone'
   'core|lazygit|command -v lazygit'
+  'core|ouch|ouch --version'
   'core|rust|test -x "$HOME/.cargo/bin/cargo"'
   'core|tree-sitter|test -x "$HOME/.cargo/bin/tree-sitter"'
   'core|cargo-update|test -x "$HOME/.cargo/bin/cargo-install-update"'
