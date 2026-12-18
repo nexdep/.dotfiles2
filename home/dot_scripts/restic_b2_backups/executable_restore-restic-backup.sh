@@ -20,51 +20,56 @@ set -Eeuo pipefail
 #     5. Asks for confirmation.
 #     6. Restores the chosen snapshot and verifies the restored files.
 #
-# Usage (on a freshly redeployed system):
-#   1. Recreate the restic config files:
-#
-#        sudo ./create-restic-config-placeholders.sh
-#
-#   2. Fill in the real values (same credentials and repository password
-#      the backups were made with):
-#
-#        sudo nano /etc/restic/restic.env
-#        sudo nano /etc/restic/password
-#
-#   3. Check the variables below in this script:
-#
-#        BACKUP_OPERATION_NAME
-#        SNAPSHOT_ID
-#        RESTORE_TARGET
-#
-#   4. Run:
-#
-#        chmod +x restore-restic-backup.sh
-#        sudo ./restore-restic-backup.sh
-#
-#   5. Re-run setup-restic-systemd-backup.sh to resume scheduled backups.
-#
-# Important:
-#   With RESTORE_TARGET="/" the folder is restored at its original absolute
-#   path, overwriting any files already there that differ from the snapshot.
 ###############################################################################
 
-###############################################################################
-# User-editable settings
-###############################################################################
+die() {
+  echo "ERROR: $*" >&2
+  exit 1
+}
 
-# Set this to the backed-up folder name. It selects both the repository under
-# RESTIC_REPOSITORY_BASE and the snapshots carrying the matching tag.
-BACKUP_OPERATION_NAME="nice_folder"
+usage() {
+  cat <<EOF
+Usage: ${0##*/} NAME [--snapshot ID] [--target DIR | --original]
+Default: restore latest into a new timestamped directory under /restore.
+  --target DIR  Use an empty or new directory.
+  --original    Restore in place, allowing overwrites after typed confirmation.
+EOF
+}
 
-# Snapshot to restore: "latest", or a specific snapshot ID from the list
-# this script prints.
+if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
+  usage
+  exit 0
+fi
+if (( $# == 0 )); then
+  usage >&2
+  exit 2
+fi
+BACKUP_OPERATION_NAME="$1"
 SNAPSHOT_ID="latest"
+RESTORE_TARGET=""
+original=false
+shift
 
-# Where to restore. "/" puts the folder back at its original absolute path
-# (the redeploy case). Point somewhere else (e.g. /restore) to inspect the
-# files first; the original path is then recreated underneath it.
-RESTORE_TARGET="/"
+while (( $# )); do
+  if [[ "$1" == --original ]]; then
+    original=true
+    shift
+    continue
+  fi
+  [[ -n "${2:-}" && "$2" != --* && "$2" != *[[:cntrl:]]* ]] ||
+    die "Expected a value for $1"
+  case "$1" in
+    --snapshot) SNAPSHOT_ID="$2" ;;
+    --target)
+      [[ -z "$RESTORE_TARGET" ]] || die "Specify --target only once."
+      RESTORE_TARGET="$2"
+      ;;
+    *) die "Unknown option: $1" ;;
+  esac
+  shift 2
+done
+[[ "$SNAPSHOT_ID" == latest || "$SNAPSHOT_ID" =~ ^[[:xdigit:]]+$ ]] ||
+  die "Expected latest or a hexadecimal snapshot ID."
 
 ###############################################################################
 # Internal paths
@@ -77,11 +82,6 @@ RESTIC_ENV_FILE="${RESTIC_DIR}/restic.env"
 ###############################################################################
 # Helper functions
 ###############################################################################
-
-die() {
-  echo "ERROR: $*" >&2
-  exit 1
-}
 
 yes_or_no() {
   local prompt="$1"
@@ -167,7 +167,15 @@ configure_restic_repository() {
 
 command -v restic >/dev/null 2>&1 || die "restic is not installed or not in PATH."
 
-[[ "${BACKUP_OPERATION_NAME}" =~ ^[A-Za-z0-9_.@-]+$ ]] || die "BACKUP_OPERATION_NAME contains invalid characters."
+[[ "${BACKUP_OPERATION_NAME}" =~ ^[A-Za-z0-9_@.][A-Za-z0-9_.@-]*$ && "$BACKUP_OPERATION_NAME" != . && "$BACKUP_OPERATION_NAME" != .. ]] || die "BACKUP_OPERATION_NAME contains invalid characters."
+
+if [[ "$original" == true ]]; then
+  [[ -z "$RESTORE_TARGET" ]] || die "Choose either --original or --target."
+  RESTORE_TARGET="/"
+elif [[ -n "$RESTORE_TARGET" ]]; then
+  RESTORE_TARGET="$(realpath -m -- "$RESTORE_TARGET")" || die "Invalid target."
+  [[ "$RESTORE_TARGET" != / ]] || die "Use --original to restore to /."
+fi
 
 check_required_file "${RESTIC_PASSWORD_FILE}"
 check_required_file "${RESTIC_ENV_FILE}"
@@ -196,26 +204,40 @@ fi
 echo
 echo "About to restore:"
 echo "  Snapshot: ${SNAPSHOT_ID} (tag: ${BACKUP_OPERATION_NAME})"
-echo "  Target:   ${RESTORE_TARGET}"
+echo "  Target:   ${RESTORE_TARGET:-new timestamped directory under /restore}"
 echo
 
-if [[ "${RESTORE_TARGET}" == "/" ]]; then
-  echo "The folder will be restored at its ORIGINAL absolute path."
-  echo "Files already there that differ from the snapshot will be OVERWRITTEN."
-  echo
-fi
+restore_options=()
+if [[ "$original" == true ]]; then
+  echo "Restoring to original paths can overwrite existing files."
+  if ! IFS= read -r -p "Type RESTORE to continue: " answer || [[ "$answer" != RESTORE ]]; then
+    echo "Restore cancelled."
+    exit 0
+  fi
+else
+  if ! yes_or_no "Proceed with restore?"; then
+    echo "Restore cancelled. Nothing was changed."
+    exit 0
+  fi
 
-if ! yes_or_no "Proceed with restore?"; then
-  echo "Restore cancelled. Nothing was changed."
-  exit 0
+  umask 077
+  if [[ -z "$RESTORE_TARGET" ]]; then
+    mkdir -p /restore
+    RESTORE_TARGET="$(mktemp -d "/restore/$BACKUP_OPERATION_NAME-$(date +%Y%m%d-%H%M%S)-XXXXXX")"
+  else
+    mkdir -p -- "$RESTORE_TARGET"
+    entry="$(find "$RESTORE_TARGET" -mindepth 1 -print -quit)"
+    [[ -z "$entry" ]] || die "Restore target must be empty: $RESTORE_TARGET"
+  fi
+  restore_options=(--overwrite never)
 fi
 
 echo
 echo "Restoring (files are verified against the repository afterwards)..."
-restic restore "${SNAPSHOT_ID}" --tag "${BACKUP_OPERATION_NAME}" --target "${RESTORE_TARGET}" --verify
+restic restore "${SNAPSHOT_ID}" --tag "${BACKUP_OPERATION_NAME}" --target "${RESTORE_TARGET}" "${restore_options[@]}" --verify
 
 echo
-echo "Restore complete."
+echo "Restore complete in $RESTORE_TARGET"
 echo
 echo "Next steps:"
 echo "  - Check the restored folder."

@@ -30,31 +30,29 @@ set -Eeuo pipefail
 #
 #   It also does NOT delete your Backblaze bucket or restic repository.
 #
-# Usage:
-#   1. Set BACKUP_OPERATION_NAME below to the backed-up folder name.
-#
-#   2. Run:
-#
-#        chmod +x remove-restic-systemd-backup.sh
-#        sudo ./remove-restic-systemd-backup.sh
-#
-# Example:
-#   If your setup script backed up:
-#
-#        /path/to/nice_folder
-#
-#   then this script will remove:
-#
-#        /etc/systemd/system/nice_folder.service
-#        /etc/systemd/system/nice_folder.timer
 ###############################################################################
 
-###############################################################################
-# User-editable setting
-###############################################################################
+die() {
+  echo "ERROR: $*" >&2
+  exit 1
+}
 
-# This is the backed-up folder name and the operation name derived by setup.
-BACKUP_OPERATION_NAME="nice_folder"
+usage() {
+  cat <<EOF
+Usage: ${0##*/} NAME
+Stops and removes the backup schedule without confirmation.
+EOF
+}
+
+if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
+  usage
+  exit 0
+fi
+if (( $# != 1 )); then
+  usage >&2
+  exit 2
+fi
+BACKUP_OPERATION_NAME="$1"
 
 ###############################################################################
 # Internal paths
@@ -69,42 +67,35 @@ SERVICE_FILE="${SYSTEMD_DIR}/${SERVICE_UNIT}"
 TIMER_FILE="${SYSTEMD_DIR}/${TIMER_UNIT}"
 
 ###############################################################################
-# Helpers
-###############################################################################
-
-die() {
-  echo "ERROR: $*" >&2
-  exit 1
-}
-
-unit_exists_in_systemd() {
-  local unit_name="$1"
-
-  systemctl list-unit-files --no-legend --no-pager "${unit_name}" 2>/dev/null | grep -q "^${unit_name}"
-}
-
-file_exists() {
-  local file_path="$1"
-
-  [[ -f "${file_path}" ]]
-}
-
-###############################################################################
 # Pre-flight checks
 ###############################################################################
 
 [[ "${EUID}" -eq 0 ]] || die "Run this script as root, for example: sudo $0"
 
-[[ "${BACKUP_OPERATION_NAME}" =~ ^[A-Za-z0-9_.@-]+$ ]] || die "BACKUP_OPERATION_NAME contains invalid characters."
+[[ "${BACKUP_OPERATION_NAME}" =~ ^[A-Za-z0-9_@.][A-Za-z0-9_.@-]*$ && "$BACKUP_OPERATION_NAME" != . && "$BACKUP_OPERATION_NAME" != .. ]] || die "BACKUP_OPERATION_NAME contains invalid characters."
+
+# Only manage units generated for this backup, including older installations.
+check_backup_unit() {
+  local file="$1" description="$2"
+  [[ ! -L "$file" ]] || die "Refusing to change symlink: $file"
+  if [[ -e "$file" ]]; then
+    grep -Fxq "Description=$description" "$file" || die "Unrelated unit: $file"
+  elif systemctl list-unit-files --no-legend --no-pager "${file##*/}" | grep -q .; then
+    die "Unit already exists outside $SYSTEMD_DIR: ${file##*/}"
+  fi
+}
+
+check_backup_unit "$SERVICE_FILE" "Restic backup: $BACKUP_OPERATION_NAME"
+check_backup_unit "$TIMER_FILE" "Run Restic backup timer: $BACKUP_OPERATION_NAME"
 
 SERVICE_EXISTS=false
 TIMER_EXISTS=false
 
-if file_exists "${SERVICE_FILE}" || unit_exists_in_systemd "${SERVICE_UNIT}"; then
+if [[ -f "$SERVICE_FILE" ]]; then
   SERVICE_EXISTS=true
 fi
 
-if file_exists "${TIMER_FILE}" || unit_exists_in_systemd "${TIMER_UNIT}"; then
+if [[ -f "$TIMER_FILE" ]]; then
   TIMER_EXISTS=true
 fi
 

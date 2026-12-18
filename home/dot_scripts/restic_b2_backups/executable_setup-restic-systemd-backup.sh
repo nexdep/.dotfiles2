@@ -23,58 +23,57 @@ set -Eeuo pipefail
 #     8. Creates a systemd service and timer.
 #     9. Enables and starts the timer.
 #
-# Usage:
-#   1. First run:
-#
-#        sudo ./create-restic-config-placeholders.sh
-#
-#   2. Edit the generated files:
-#
-#        sudo nano /etc/restic/restic.env
-#        sudo nano /etc/restic/password
-#        sudo nano /etc/restic/excludes
-#
-#   3. Edit the variables below in this script:
-#
-#        BACKUP_PATH
-#        KEEP_DAILY
-#        KEEP_WEEKLY
-#        KEEP_MONTHLY
-#        ON_CALENDAR
-#
-#   4. Run:
-#
-#        chmod +x setup-restic-systemd-backup.sh
-#        sudo ./setup-restic-systemd-backup.sh
-#
-# Important:
-#   This script does NOT generate /etc/restic config files.
-#   It only checks that they already exist.
 ###############################################################################
 
-###############################################################################
-# User-editable settings
-###############################################################################
+die() {
+  echo "ERROR: $*" >&2
+  exit 1
+}
 
-# Folder to back up.
-# The script stops if this folder does not exist.
-BACKUP_PATH="/path/to/nice_folder"
+usage() {
+  cat <<EOF
+Usage: ${0##*/} /absolute/folder [options]
+  --keep-daily N          Daily snapshots (default 7)
+  --keep-weekly N         Weekly snapshots (default 4)
+  --keep-monthly N        Monthly snapshots (default 6)
+  --on-calendar EXPR      systemd schedule (default *-*-* 03:00:00)
+  --randomized-delay TIME Maximum random delay (default 1h)
+EOF
+}
 
-# Restic retention policy.
-# These values are passed to:
-#
-#   restic forget --keep-daily ... --keep-weekly ... --keep-monthly ... --prune
+if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
+  usage
+  exit 0
+fi
+if (( $# == 0 )); then
+  usage >&2
+  exit 2
+fi
+BACKUP_PATH="$1"
+[[ "$BACKUP_PATH" == /* ]] || die "Expected an absolute backup path."
+[[ "$BACKUP_PATH" != *[[:cntrl:]]* ]] || die "Invalid control character in path."
 KEEP_DAILY=7
 KEEP_WEEKLY=4
 KEEP_MONTHLY=6
-
-# Timer schedule.
-# This example runs every day at 03:00.
 ON_CALENDAR="*-*-* 03:00:00"
-
-# Random delay before backup starts.
-# Useful when multiple servers might run backups at the same time.
 RANDOMIZED_DELAY_SEC="1h"
+shift
+
+while (( $# )); do
+  [[ -n "${2:-}" && "$2" != --* && "$2" != *[[:cntrl:]]* ]] ||
+    die "Expected a value for $1"
+  case "$1" in
+    --keep-daily) KEEP_DAILY="$2" ;;
+    --keep-weekly) KEEP_WEEKLY="$2" ;;
+    --keep-monthly) KEEP_MONTHLY="$2" ;;
+    --on-calendar) ON_CALENDAR="$2" ;;
+    --randomized-delay) RANDOMIZED_DELAY_SEC="$2" ;;
+    *) die "Unknown option: $1" ;;
+  esac
+  shift 2
+done
+systemd-analyze calendar -- "$ON_CALENDAR" >/dev/null || die "Invalid calendar expression."
+systemd-analyze timespan -- "$RANDOMIZED_DELAY_SEC" >/dev/null || die "Invalid random delay."
 
 ###############################################################################
 # Internal paths
@@ -102,11 +101,6 @@ TIMER_FILE="${SYSTEMD_DIR}/${TIMER_UNIT}"
 ###############################################################################
 # Helper functions
 ###############################################################################
-
-die() {
-  echo "ERROR: $*" >&2
-  exit 1
-}
 
 yes_or_no() {
   local prompt="$1"
@@ -137,7 +131,7 @@ escape_systemd_env_value() {
   value="${value//\"/\\\"}"
   value="${value//$'\n'/}"
 
-  printf '%s' "${value}"
+  printf '%s' "${value//%/%%}"
 }
 
 load_restic_env() {
@@ -249,14 +243,29 @@ ensure_restic_repo_initialized() {
 
 command -v restic >/dev/null 2>&1 || die "restic is not installed or not in PATH."
 
+[[ "$KEEP_DAILY$KEEP_WEEKLY$KEEP_MONTHLY" =~ [1-9] ]] || die "Keep at least one snapshot."
 [[ -d "${BACKUP_PATH}" ]] || die "Backup folder does not exist: ${BACKUP_PATH}"
 
-[[ "${BACKUP_OPERATION_NAME}" =~ ^[A-Za-z0-9_.@-]+$ ]] \
+[[ "${BACKUP_OPERATION_NAME}" =~ ^[A-Za-z0-9_@.][A-Za-z0-9_.@-]*$ && "$BACKUP_OPERATION_NAME" != . && "$BACKUP_OPERATION_NAME" != .. ]] \
   || die "Backup folder name '${BACKUP_OPERATION_NAME}' contains invalid characters. Use only letters, numbers, dots, underscores, @, and hyphens."
 
 [[ "${KEEP_DAILY}" =~ ^[0-9]+$ ]] || die "KEEP_DAILY must be a number."
 [[ "${KEEP_WEEKLY}" =~ ^[0-9]+$ ]] || die "KEEP_WEEKLY must be a number."
 [[ "${KEEP_MONTHLY}" =~ ^[0-9]+$ ]] || die "KEEP_MONTHLY must be a number."
+
+# Only manage units generated for this backup, including older installations.
+check_backup_unit() {
+  local file="$1" description="$2"
+  [[ ! -L "$file" ]] || die "Refusing to change symlink: $file"
+  if [[ -e "$file" ]]; then
+    grep -Fxq "Description=$description" "$file" || die "Unrelated unit: $file"
+  elif systemctl list-unit-files --no-legend --no-pager "${file##*/}" | grep -q .; then
+    die "Unit already exists outside $SYSTEMD_DIR: ${file##*/}"
+  fi
+}
+
+check_backup_unit "$SERVICE_FILE" "Restic backup: $BACKUP_OPERATION_NAME"
+check_backup_unit "$TIMER_FILE" "Run Restic backup timer: $BACKUP_OPERATION_NAME"
 
 check_required_file "${RESTIC_PASSWORD_FILE}"
 check_required_file "${RESTIC_ENV_FILE}"
@@ -339,16 +348,16 @@ Environment="KEEP_WEEKLY=${KEEP_WEEKLY}"
 Environment="KEEP_MONTHLY=${KEEP_MONTHLY}"
 
 # Fail early if the backup path disappeared.
-ExecStartPre=/bin/bash -lc 'test -d "\${BACKUP_PATH}"'
+ExecStartPre=/usr/bin/test -d "\${BACKUP_PATH}"
 
 # Create a new snapshot.
-ExecStart=/bin/bash -lc 'restic backup "\${BACKUP_PATH}" --tag "\${BACKUP_OPERATION_NAME}" --exclude-file="\${RESTIC_EXCLUDES_FILE}"'
+ExecStart=restic backup "\${BACKUP_PATH}" --tag "\${BACKUP_OPERATION_NAME}" --exclude-file "\${RESTIC_EXCLUDES_FILE}"
 
 # Apply retention policy and prune unused data.
-ExecStart=/bin/bash -lc 'restic forget --tag "\${BACKUP_OPERATION_NAME}" --keep-daily "\${KEEP_DAILY}" --keep-weekly "\${KEEP_WEEKLY}" --keep-monthly "\${KEEP_MONTHLY}" --prune'
+ExecStart=restic forget --tag "\${BACKUP_OPERATION_NAME}" --keep-daily "\${KEEP_DAILY}" --keep-weekly "\${KEEP_WEEKLY}" --keep-monthly "\${KEEP_MONTHLY}" --prune
 
 # Verify repository consistency.
-ExecStart=/bin/bash -lc 'restic check'
+ExecStart=restic check
 
 Nice=10
 IOSchedulingClass=best-effort
