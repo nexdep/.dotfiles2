@@ -75,6 +75,28 @@ sudo journalctl -u photos.service
 systemctl list-timers photos.timer
 ```
 
+### Backups on mounted filesystems
+
+For a folder on a removable drive or network filesystem, mount the
+filesystem before running setup with `--require-mount`.
+
+```sh
+sudo ./setup-restic-systemd-backup.sh /mnt/data/photos \
+  --require-mount /mnt/data
+```
+
+The mountpoint must be an absolute path containing the backup folder.
+Systemd will try to activate the required mount if it is configured to do
+so. Before each backup, the service verifies that the mountpoint is mounted.
+If it is unavailable, the backup fails before creating a snapshot or applying
+retention, even if the underlying folder still exists.
+
+Unmounting and remounting the drive requires no changes to the backup job.
+The next scheduled run can proceed once the mount is available again.
+This check accepts any filesystem mounted at the specified path.
+Omit the option for ordinary directories. For an existing job, rerun setup
+with the option and confirm replacement of the service and timer.
+
 ## Restore files
 
 On a fresh machine, complete steps 1 and 2 first using the original repository

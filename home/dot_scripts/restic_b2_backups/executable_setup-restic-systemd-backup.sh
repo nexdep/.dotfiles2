@@ -38,6 +38,7 @@ Usage: ${0##*/} /absolute/folder [options]
   --keep-monthly N        Monthly snapshots (default 6)
   --on-calendar EXPR      systemd schedule (default *-*-* 03:00:00)
   --randomized-delay TIME Maximum random delay (default 1h)
+  --require-mount PATH    Require this mountpoint for every backup
 EOF
 }
 
@@ -57,6 +58,7 @@ KEEP_WEEKLY=4
 KEEP_MONTHLY=6
 ON_CALENDAR="*-*-* 03:00:00"
 RANDOMIZED_DELAY_SEC="1h"
+REQUIRED_MOUNT=""
 shift
 
 while (( $# )); do
@@ -68,6 +70,10 @@ while (( $# )); do
     --keep-monthly) KEEP_MONTHLY="$2" ;;
     --on-calendar) ON_CALENDAR="$2" ;;
     --randomized-delay) RANDOMIZED_DELAY_SEC="$2" ;;
+    --require-mount)
+      [[ -z "$REQUIRED_MOUNT" ]] || die "Specify --require-mount only once."
+      REQUIRED_MOUNT="$2"
+      ;;
     *) die "Unknown option: $1" ;;
   esac
   shift 2
@@ -246,6 +252,16 @@ command -v restic >/dev/null 2>&1 || die "restic is not installed or not in PATH
 [[ "$KEEP_DAILY$KEEP_WEEKLY$KEEP_MONTHLY" =~ [1-9] ]] || die "Keep at least one snapshot."
 [[ -d "${BACKUP_PATH}" ]] || die "Backup folder does not exist: ${BACKUP_PATH}"
 
+if [[ -n "$REQUIRED_MOUNT" ]]; then
+  [[ "$REQUIRED_MOUNT" == /* ]] || die "Expected an absolute mountpoint path."
+  REQUIRED_MOUNT="$(realpath -e -- "$REQUIRED_MOUNT")" || die "Mountpoint path does not exist."
+  backup_real_path="$(realpath -e -- "$BACKUP_PATH")" || die "Cannot resolve backup path."
+  [[ "$REQUIRED_MOUNT" != *[[:cntrl:]]* ]] || die "Invalid control character in mountpoint."
+  [[ "$REQUIRED_MOUNT" == / || "$backup_real_path" == "$REQUIRED_MOUNT" || "$backup_real_path" == "$REQUIRED_MOUNT/"* ]] ||
+    die "Required mountpoint must contain the backup folder."
+  mountpoint -q -- "$REQUIRED_MOUNT" || die "Required mountpoint is not mounted: $REQUIRED_MOUNT"
+fi
+
 [[ "${BACKUP_OPERATION_NAME}" =~ ^[A-Za-z0-9_@.][A-Za-z0-9_.@-]*$ && "$BACKUP_OPERATION_NAME" != . && "$BACKUP_OPERATION_NAME" != .. ]] \
   || die "Backup folder name '${BACKUP_OPERATION_NAME}' contains invalid characters. Use only letters, numbers, dots, underscores, @, and hyphens."
 
@@ -326,11 +342,21 @@ BACKUP_OPERATION_NAME_ESCAPED="$(escape_systemd_env_value "${BACKUP_OPERATION_NA
 RESTIC_REPOSITORY_ESCAPED="$(escape_systemd_env_value "${RESTIC_REPOSITORY}")"
 RESTIC_EXCLUDES_FILE_ESCAPED="$(escape_systemd_env_value "${RESTIC_EXCLUDES_FILE}")"
 
+MOUNT_DEPENDENCY=""
+MOUNT_CHECK=""
+if [[ -n "$REQUIRED_MOUNT" ]]; then
+  mount_escaped="$(escape_systemd_env_value "$REQUIRED_MOUNT")"
+  MOUNT_DEPENDENCY="RequiresMountsFor=\"$mount_escaped\""
+  MOUNT_CHECK="Environment=\"REQUIRED_MOUNT=$mount_escaped\"
+ExecStartPre=/usr/bin/mountpoint -q -- \"\${REQUIRED_MOUNT}\""
+fi
+
 cat > "${SERVICE_FILE}" <<EOF
 [Unit]
 Description=Restic backup: ${BACKUP_OPERATION_NAME}
 Wants=network-online.target
 After=network-online.target
+${MOUNT_DEPENDENCY}
 
 [Service]
 Type=oneshot
@@ -348,6 +374,7 @@ Environment="KEEP_WEEKLY=${KEEP_WEEKLY}"
 Environment="KEEP_MONTHLY=${KEEP_MONTHLY}"
 
 # Fail early if the backup path disappeared.
+${MOUNT_CHECK}
 ExecStartPre=/usr/bin/test -d "\${BACKUP_PATH}"
 
 # Create a new snapshot.
